@@ -246,7 +246,7 @@ _LEVELS: Tuple[str, ...] = ("critical", "warning", "notice", "info", "debug")
 
 # Latest-N alerts returned per (client, source) group by /api/dashboard/groups.
 PER_GROUP_LIMIT = 30
-DEFAULT_LEVELS = "critical"
+DEFAULT_LEVELS = "critical,warning,notice"
 
 
 def _db_pool():

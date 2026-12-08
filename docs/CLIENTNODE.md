@@ -1,6 +1,6 @@
 # Alert Manager Client Integration Reference
 
-**Version:** 3.5.0
+**Version:** 3.6.0
 **Last Updated:** 2026-10-26
 
 How to send alerts to the Alert Manager from your own systems. This is the complete payload

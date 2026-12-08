@@ -29,7 +29,7 @@ Covers, in priority order (per this task's brief):
 - Window enum: all 8 valid values produce the exact documented `since`;
   any other value is 400.
 - Zero-filled `counts` (a level with 0 matching rows still appears).
-- `/groups`: `levels` parsing (default critical, empty -> counts only with
+- `/groups`: `levels` parsing (default critical+warning+notice, empty -> counts only with
   the rows query skipped, unknown -> 400), exact SQL for both queries, the
   per-group cap bound as a param, and `_build_group_tree`'s alphabetical
   (clientless-last) client -> source tree with zero-filled counts and
@@ -398,7 +398,7 @@ def test_scope_non_master_admin_wildcard_applies_to_groups_endpoint_too(client, 
     assert "client IS NOT NULL AND client != ''" in count_sql
     assert "client IS NOT NULL AND client != ''" in rows_sql
     assert count_params == [2_000_000_000 - 86400]
-    assert rows_params == [2_000_000_000 - 86400, ["critical"], 30]
+    assert rows_params == [2_000_000_000 - 86400, ["critical", "warning", "notice"], 30]
 
 
 @pytest.mark.parametrize(
@@ -679,15 +679,15 @@ def test_groups_exact_sql_for_master_admin(client, store, mocker):
     assert rows_params == [2_000_000_000 - 3600, ["critical", "warning"], 30]
 
 
-def test_groups_levels_default_to_critical(client, store):
+def test_groups_levels_default_to_critical_warning_notice(client, store):
     principal = store.add_user("root", roles=frozenset({"master_admin"}), scopes=MASTER_ADMIN_SCOPES)
     pool = _install_pool(client.application, FakeCursor(fetchall_results=[[], []]))
     _login_session(client, principal)
 
     resp = client.get("/api/dashboard/groups")
-    assert resp.get_json()["levels"] == ["critical"]
+    assert resp.get_json()["levels"] == ["critical", "warning", "notice"]
     assert resp.get_json()["per_group"] == 30
-    assert pool._cursor.executed[1][1][1] == ["critical"]
+    assert pool._cursor.executed[1][1][1] == ["critical", "warning", "notice"]
 
 
 def test_groups_levels_are_trimmed_lowercased_and_deduped(client, store):

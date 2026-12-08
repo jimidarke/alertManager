@@ -286,7 +286,7 @@ details[open] > .group-summary::before {
     overflow-x: auto;
 }
 
-/* One line per alert: relative time (absolute on hover via the cell's
+/* One line per alert: info button, relative time (absolute on hover via the cell's
    title), level badge, then title + message ellipsized to the row. */
 .group-table {
     table-layout: fixed;
@@ -301,16 +301,38 @@ details[open] > .group-summary::before {
     text-overflow: ellipsis;
 }
 
-.group-table tr {
-    cursor: pointer;
-}
-
 .group-table tr:hover td {
     background: var(--bg-tertiary);
 }
 
+.group-table .col-info  { width: 34px; text-overflow: clip; }
 .group-table .col-time  { width: 84px; text-overflow: clip; }
 .group-table .col-level { width: 96px; text-overflow: clip; }
+
+/* (i) button: the only way to open the detail modal from a row. */
+.alert-info-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    font-family: Georgia, serif;
+    font-size: 12px;
+    font-style: italic;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.alert-info-btn:hover,
+.alert-info-btn:focus-visible {
+    background: transparent;
+    color: var(--accent-focus);
+}
 
 .group-table .time-absolute {
     display: none;

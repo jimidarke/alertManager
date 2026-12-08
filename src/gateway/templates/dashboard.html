@@ -70,7 +70,8 @@
 
   <!-- 5 level cards, critical->debug order, populated by dashboard.js as
        toggle <button>s: each shows its count for the window and filters
-       the grouped view below to the selected levels (default Critical). -->
+       the grouped view below to the selected levels (default Critical,
+       Warning and Notice). -->
   <div class="card-grid" id="dashboard-cards" aria-live="polite"></div>
 
   <section class="dashboard-groups" id="dashboard-groups-section">
@@ -93,7 +94,7 @@
   </section>
 
   <!-- Row-detail modal: native <dialog>, structure only -- dashboard.js
-       populates every field on row click and calls showModal()/close(). -->
+       populates every field when a row's (i) button is clicked and calls showModal()/close(). -->
   <dialog class="modal" id="dashboard-alert-modal">
     <div class="modal-header">
       <h2 id="dashboard-modal-title">Alert detail</h2>

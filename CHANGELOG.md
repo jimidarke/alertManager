@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-07
+
+### Changed
+- **Dashboard defaults to Critical, Warning and Notice** (was Critical only), as does
+  `GET /api/dashboard/groups` when `levels` is omitted. A selection already saved in the browser
+  still wins.
+- **Alert details open only from a row's new (i) button**, left of the time; clicking the row
+  itself no longer does anything.
+- Reworded the message shown for a source with no alerts at the selected levels.
+
 ## [3.5.0] - 2026-12-07
 
 ### Added

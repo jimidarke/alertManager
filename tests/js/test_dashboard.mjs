@@ -62,6 +62,7 @@ const {
     parseMessage,
     truncateRuns,
     renderMessage,
+    createRow,
     buildSummaryUrl,
     buildGroupsUrl,
     clientDisplayValue,
@@ -115,8 +116,8 @@ test("DEFAULT_WINDOW is 24h, matching the server's DEFAULT_WINDOW", () => {
     assert.equal(DEFAULT_WINDOW, "24h");
 });
 
-test("DEFAULT_LEVELS is critical only, matching the server's DEFAULT_LEVELS", () => {
-    assert.deepEqual(DEFAULT_LEVELS, ["critical"]);
+test("DEFAULT_LEVELS is critical+warning+notice, matching the server's DEFAULT_LEVELS", () => {
+    assert.deepEqual(DEFAULT_LEVELS, ["critical", "warning", "notice"]);
 });
 
 test("MESSAGE_TRUNCATE_LENGTH is 120 per the brief", () => {
@@ -199,8 +200,8 @@ test("normalizeLevels drops unknown values, dedupes, and returns canonical order
     assert.deepEqual(normalizeLevels(null), []);
 });
 
-test("readPersistedLevels defaults to critical only when nothing is stored", () => {
-    assert.deepEqual(readPersistedLevels(makeFakeStorage()), ["critical"]);
+test("readPersistedLevels defaults to DEFAULT_LEVELS when nothing is stored", () => {
+    assert.deepEqual(readPersistedLevels(makeFakeStorage()), DEFAULT_LEVELS);
 });
 
 test("readPersistedLevels returns the stored selection in canonical order", () => {
@@ -213,12 +214,12 @@ test("readPersistedLevels honors an explicitly stored empty selection", () => {
 });
 
 test("readPersistedLevels falls back to the default on garbage or a non-array", () => {
-    assert.deepEqual(readPersistedLevels(makeFakeStorage({ dashboard_levels: "{not json" })), ["critical"]);
-    assert.deepEqual(readPersistedLevels(makeFakeStorage({ dashboard_levels: '"critical"' })), ["critical"]);
+    assert.deepEqual(readPersistedLevels(makeFakeStorage({ dashboard_levels: "{not json" })), DEFAULT_LEVELS);
+    assert.deepEqual(readPersistedLevels(makeFakeStorage({ dashboard_levels: '"critical"' })), DEFAULT_LEVELS);
 });
 
 test("readPersistedLevels degrades to the default instead of throwing when storage throws", () => {
-    assert.deepEqual(readPersistedLevels(makeThrowingStorage()), ["critical"]);
+    assert.deepEqual(readPersistedLevels(makeThrowingStorage()), DEFAULT_LEVELS);
 });
 
 test("persistLevels writes normalized JSON under 'dashboard_levels' and round-trips", () => {
@@ -399,7 +400,7 @@ test("parseMessage tolerates stray and unclosed tags", () => {
     assert.equal(visible(parseMessage("</b>a</a><b>b<i>c</b>d")), "abcd");
 });
 
-test("renderMessage builds safe DOM: link attributes, nesting, and no click bubbling to the row", () => {
+test("renderMessage builds safe DOM: link attributes and nesting", () => {
     const makeNode = (tag) => ({
         tag,
         children: [],
@@ -430,9 +431,41 @@ test("renderMessage builds safe DOM: link attributes, nesting, and no click bubb
         assert.equal(a.children[0], "go ");
         assert.equal(a.children[1].tag, "b");
         assert.deepEqual(a.children[1].children, ["now"]);
-        let stopped = false;
-        a.listeners.click({ stopPropagation: () => (stopped = true) });
-        assert.ok(stopped);
+    } finally {
+        delete globalThis.document;
+    }
+});
+
+test("createRow: only the leading info button is clickable, not the row", () => {
+    const makeNode = (tag) => ({
+        tag,
+        children: [],
+        listeners: {},
+        dataset: {},
+        attributes: {},
+        appendChild(child) {
+            this.children.push(child);
+        },
+        setAttribute(name, value) {
+            this.attributes[name] = value;
+        },
+        addEventListener(type, fn) {
+            this.listeners[type] = fn;
+        },
+    });
+    globalThis.document = { createElement: makeNode, createTextNode: (text) => text };
+    try {
+        const row = createRow({ id: 7, timestamp: 1705315800, level: "warning", title: "Disk full", message: "m" });
+        assert.deepEqual(row.listeners, {});
+        assert.deepEqual(
+            row.children.map((td) => td.className),
+            ["col-info", "col-time", "col-level", "col-alert"],
+        );
+        const button = row.children[0].children[0];
+        assert.equal(button.tag, "button");
+        assert.equal(button.type, "button");
+        assert.equal(button.attributes["aria-label"], "View details: Disk full");
+        assert.equal(typeof button.listeners.click, "function");
     } finally {
         delete globalThis.document;
     }

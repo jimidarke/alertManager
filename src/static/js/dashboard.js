@@ -4,9 +4,10 @@
  * Drives templates/dashboard.html: the timeframe <select> (persisted to
  * localStorage['dashboard_window']), the 5 level cards (multi-select
  * filter toggles, persisted to localStorage['dashboard_levels'], default
- * Critical only), the client -> source grouped view (nested <details>,
+ * Critical + Warning + Notice), the client -> source grouped view (nested <details>,
  * latest <=30 alerts per source, collapse choices persisted to
- * localStorage['dashboard_collapse']), the row-detail <dialog> modal, the
+ * localStorage['dashboard_collapse']), the detail <dialog> modal (opened
+ * only by a row's info button), the
  * "Updated Xs ago" indicator, and 60s auto-refresh (skipped while the tab
  * is hidden). Calls `GET /api/dashboard/summary` and
  * `GET /api/dashboard/groups` via common.js's `fetchWithTimeout`.
@@ -88,7 +89,7 @@
     const COLLAPSE_STORAGE_KEY = "dashboard_collapse";
     const VALID_WINDOWS = ["1h", "6h", "12h", "24h", "7d", "14d", "30d", "all"];
     const DEFAULT_WINDOW = "24h";
-    const DEFAULT_LEVELS = ["critical"];
+    const DEFAULT_LEVELS = ["critical", "warning", "notice"];
     const MESSAGE_TRUNCATE_LENGTH = 120;
     const LEVELS_ORDER = ["critical", "warning", "notice", "info", "debug"];
     const LEVEL_LABELS = {
@@ -378,7 +379,7 @@
         return "/api/dashboard/summary?window=" + encodeURIComponent(windowValue);
     }
 
-    /** `levels=` is always sent, even empty -- an empty value means "counts only" server-side, whereas omitting it would default to critical. */
+    /** `levels=` is always sent, even empty -- an empty value means "counts only" server-side, whereas omitting it would apply the server's DEFAULT_LEVELS. */
     function buildGroupsUrl(windowValue, levels) {
         return (
             "/api/dashboard/groups?window=" + encodeURIComponent(windowValue) +
@@ -528,9 +529,6 @@
         link.title = href; // show the real destination, whatever the link text claims
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        link.addEventListener("click", function (event) {
-            event.stopPropagation(); // don't also open the row's detail modal
-        });
         return link;
     }
 
@@ -574,17 +572,33 @@
         return td;
     }
 
+    /** The (i) button -- the only thing in a row that opens the detail modal. */
+    function createInfoCell(alert) {
+        const td = document.createElement("td");
+        td.className = "col-info";
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "alert-info-btn";
+        button.textContent = "i";
+        button.title = "View details";
+        button.setAttribute("aria-label", "View details: " + (alert.title || "alert " + alert.id));
+        button.addEventListener("click", function () {
+            openModal(alert);
+        });
+
+        td.appendChild(button);
+        return td;
+    }
+
     function createRow(alert) {
         const tr = document.createElement("tr");
         tr.dataset.alertId = String(alert.id);
 
+        tr.appendChild(createInfoCell(alert));
         tr.appendChild(createTimeCell(alert.timestamp));
         tr.appendChild(createLevelCell(alert.level));
         tr.appendChild(createAlertCell(alert.title, alert.message));
-
-        tr.addEventListener("click", function () {
-            openModal(alert);
-        });
 
         return tr;
     }
@@ -667,7 +681,10 @@
             empty.textContent =
                 state.levels.length === 0
                     ? "No levels selected -- " + total + " alerts in window"
-                    : "No " + levelsLabel(state.levels) + " alerts -- " + total + " other alerts in window";
+                    : "No filtered alerts found -- " +
+                      total +
+                      (total === 1 ? " other" : " others") +
+                      " can be selected from the buttons above";
             details.appendChild(empty);
             return details;
         }
@@ -950,6 +967,7 @@
         parseMessage: parseMessage,
         truncateRuns: truncateRuns,
         renderMessage: renderMessage,
+        createRow: createRow,
         buildSummaryUrl: buildSummaryUrl,
         buildGroupsUrl: buildGroupsUrl,
         clientDisplayValue: clientDisplayValue,
