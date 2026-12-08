@@ -108,7 +108,7 @@ the sender's own claim and can be late or wrong. All times are UTC Unix epoch se
 | `since` | Return alerts received at or after this second. See below. |
 | `levels` | Comma-separated: `critical`, `warning`, `notice`, `info`, `debug`. Default: all |
 | `categories` | Comma-separated, values from `status`. Default: all |
-| `client` | One client, exact match |
+| `client` | One client, exact match. If your account can read all clients, a misspelled name returns an empty page, not an error |
 | `source` | One source, exact match |
 | `limit` | Target page size, 1 to 500, default 100 |
 

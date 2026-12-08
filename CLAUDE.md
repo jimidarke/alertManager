@@ -85,7 +85,7 @@ Pathways are loaded by `pathways/pathway_manager.py` (`PathwayManager`) and inst
 - **Auth**: session cookie (browser, 12h sliding, `HttpOnly`/`Secure`/`SameSite=Lax`, Flask-WTF CSRF-protected) for `dashboard`/`admin`/browser use of `logs`; HTTP Basic Auth or Bearer Token (argon2id password hash / SHA-256-hashed token, against the Postgres identity store) for `api` and script/device use of `logs`. See "User Access Control" below and `docs/AUTH.md` for the full model.
 
 ### Alert Feed (output, not a pathway)
-`src/gateway/api/feed.py` lets scripts and LLM agents pull stored alerts as JSON. It runs inside `http-gateway` and only reads the `alerts` table. **`docs/ALERT_FEED.md` is the only feed spec**; the skill's `references/alert-feed.md` is a symlink to it, and `skills/alert-manager/scripts/read-alerts.py` is the reference consumer.
+`src/gateway/api/feed.py` lets scripts and LLM agents pull stored alerts as JSON. It runs inside `http-gateway` and only reads the `alerts` table. **`docs/ALERT_FEED.md` is the full feed spec** (`docs/CLIENTNODE.md` carries a short summary for `GET /docs`; update both); the skill's `references/alert-feed.md` is a symlink to it, and `skills/alert-manager/scripts/read-alerts.py` is the reference consumer.
 - The cursor is a UTC epoch second over `alerts.created_at` (database time), never the sender's `timestamp`. It is lossless only because pages stop 5s before database now and never split a second; keep both rules.
 - Client scoping for the feed and the dashboard lives in `src/gateway/alert_query.py`.
 
