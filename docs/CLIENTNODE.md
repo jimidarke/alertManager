@@ -1,10 +1,10 @@
 # Alert Manager Client Integration Reference
 
-**Version:** 3.6.0
-**Last Updated:** 2026-10-26
+**Version:** 3.7.0
+**Last Updated:** 2026-12-07
 
-How to send alerts to the Alert Manager from your own systems. This is the complete payload
-contract. A running gateway serves it unauthenticated at `GET /docs`; it is also on
+How to send alerts to the Alert Manager from your own systems. (To read alerts back, see
+[ALERT_FEED.md](ALERT_FEED.md).) This is the complete payload contract. A running gateway serves it unauthenticated at `GET /docs`; it is also on
 [GitHub](https://github.com/jimidarke/alertManager/blob/main/docs/CLIENTNODE.md).
 
 **The three things that most often go wrong:**

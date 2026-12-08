@@ -2,7 +2,7 @@
 
 A [Claude Code Agent Skill](https://code.claude.com/docs/en/skills) that
 teaches an LLM agent how to integrate with this project's Alert Manager
-service: sending alerts, choosing the right integration path (SDK vs. raw
+service: sending alerts, reading them back, choosing the right integration path (SDK vs. raw
 HTTP vs. the turnkey Linux host-health agent), provisioning credentials, and
 recognizing the gotchas that produce silent failures. See `SKILL.md` for
 what Claude actually reads.

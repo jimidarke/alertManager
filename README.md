@@ -1,6 +1,6 @@
 # Alert Manager
 
-![Version](https://img.shields.io/badge/version-3.6.0-blue.svg)
+![Version](https://img.shields.io/badge/version-3.7.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Python](https://img.shields.io/badge/python-3.8+-blue.svg)
 
@@ -363,6 +363,8 @@ Individual alerts can bypass the rules with `"routing": {"override": true, "path
 }
 ```
 
+Scripts and LLM agents can poll alerts as JSON from `GET /api/alerts`; see [docs/ALERT_FEED.md](docs/ALERT_FEED.md).
+
 The web dashboard (`/dashboard`) and streaming log viewer (`/logs`) provide the same visibility in the browser, filtered by each account's roles and scopes.
 
 ## Troubleshooting
@@ -391,6 +393,7 @@ The web dashboard (`/dashboard`) and streaming log viewer (`/logs`) provide the 
 
 **Start here**
 - **[docs/CLIENTNODE.md](docs/CLIENTNODE.md)** - The single payload contract and client integration guide (public, also served at `GET /docs`)
+- **[docs/ALERT_FEED.md](docs/ALERT_FEED.md)** - Reading alerts back out: the JSON cursor feed
 - **[sdk/python/README.md](sdk/python/README.md)** - Python SDK usage
 - **[skills/alert-manager/](skills/alert-manager/)** - Claude Code skill: teaches an LLM agent the payload contract, SDK, and linux-agent so it can integrate correctly on the first try (`install.sh` copies it into `~/.claude/skills/`)
 - **[sample-payload/](sample-payload/)** - JSON payload reference examples

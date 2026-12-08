@@ -86,6 +86,8 @@ def test_create_app_registers_all_five_blueprints(config, mocker):
         "/test",
         "/docs",
         "/docs/<path:filename>",
+        "/api/alerts",
+        "/api/alerts/status",
         "/logs",
         "/api/logs/list",
         "/api/logs/tail",

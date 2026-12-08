@@ -17,9 +17,9 @@
 #      (not the whole repo -- Docker images, logs, etc. aren't needed for
 #      this), copies from there, and cleans up.
 #
-# references/payload-reference.md is a symlink to docs/CLIENTNODE.md (the
-# one payload contract); both copy paths below dereference it, so the
-# installed skill holds a real file.
+# references/payload-reference.md and references/alert-feed.md are symlinks
+# to docs/CLIENTNODE.md and docs/ALERT_FEED.md; both copy paths below
+# dereference them, so the installed skill holds real files.
 #
 # Re-run either form later to update: this script is idempotent and
 # always overwrites the destination with the current source. There is no
@@ -57,8 +57,8 @@ else
   SRC="$TMP_CLONE/repo/skills/alert-manager"
 fi
 
-if [[ ! -f "$SRC/SKILL.md" || ! -f "$SRC/references/payload-reference.md" ]]; then
-  echo "error: $SRC is missing SKILL.md or references/payload-reference.md (-> docs/CLIENTNODE.md) -- fetch/checkout is incomplete, aborting without touching $DEST" >&2
+if [[ ! -f "$SRC/SKILL.md" || ! -f "$SRC/references/payload-reference.md" || ! -f "$SRC/references/alert-feed.md" ]]; then
+  echo "error: $SRC is missing SKILL.md, references/payload-reference.md (-> docs/CLIENTNODE.md) or references/alert-feed.md (-> docs/ALERT_FEED.md) -- fetch/checkout is incomplete, aborting without touching $DEST" >&2
   exit 1
 fi
 
@@ -69,7 +69,7 @@ else
   rm -rf "${DEST:?}"/*
   cp -rL "$SRC"/. "$DEST"/
 fi
-chmod +x "$DEST"/scripts/*.sh 2>/dev/null || true
+chmod +x "$DEST"/scripts/*.sh "$DEST"/scripts/*.py 2>/dev/null || true
 chmod +x "$DEST"/install.sh 2>/dev/null || true
 
 INSTALLED_VERSION="$(cat "$DEST/VERSION" 2>/dev/null || echo unknown)"

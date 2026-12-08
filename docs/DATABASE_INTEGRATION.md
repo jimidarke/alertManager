@@ -99,6 +99,7 @@ CREATE TABLE alerts (
 ### Indexes
 
 - `idx_alerts_timestamp` - Time-based queries
+- `idx_alerts_created_at` - Alert feed paging (`0005_alert_feed_index.sql`)
 - `idx_alerts_level` - Level filtering
 - `idx_alerts_category` - Category filtering
 - `idx_alerts_client` - Client filtering

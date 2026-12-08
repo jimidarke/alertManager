@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-07
+
+### Added
+- **Alert feed for scripts and LLM agents.** `GET /api/alerts` returns stored alerts as JSON, paged
+  by a UTC timestamp cursor over the database's `created_at`. `GET /api/alerts/status` reports
+  server time, the clients the account can read, and valid filters. Both take Basic or Bearer
+  credentials and are scoped by `logs:read`. Contract: `docs/ALERT_FEED.md`.
+- `skills/alert-manager/scripts/read-alerts.py`, a standard-library feed reader (`status`,
+  `recent`, `poll`). Skill bumped to 1.2.0.
+- Migration `0005_alert_feed_index.sql` indexes `alerts.created_at`. **Run
+  `python3 src/db_migrate.py` when upgrading**; the feed works without it but scans every partition.
+
+### Changed
+- Client scoping for alert queries moved from the dashboard to `src/gateway/alert_query.py`, shared
+  with the feed. No behaviour change.
+
+### Fixed
+- Skill docs: the `create-token` example lacked its required `--username`, and `/api/whoami` was
+  said to return scopes.
+
 ## [3.6.0] - 2026-12-07
 
 ### Changed

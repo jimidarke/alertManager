@@ -44,7 +44,7 @@ at all.
 --------------------------------------------------------------------------
 2. CredentialCache composition (Task 19's cache.py "Integration note for
    Task 20"; `_resolve_basic_cached`/`_resolve_bearer_cached`/
-   `_require_cached_alert_auth` below)
+   `_require_cached_auth` below)
 --------------------------------------------------------------------------
 `POST /alert` is the one high-frequency route this blueprint serves (node
 devices posting on every sensor tick) -- exactly what
@@ -72,7 +72,7 @@ expect, or (b) something cleaner. What's implemented below is a variant of
   documented `key`/`credential`/`verify` shape) instead of calling
   `UserStore.verify_login`/`verify_token` directly. `CredentialCacheUnavailable`
   is deliberately NOT caught here -- it propagates to...
-- `_require_cached_alert_auth`, a `require_auth`-shaped decorator (own
+- `_require_cached_auth`, a `require_auth`-shaped decorator (own
   local copy, not reusing `gateway.principal.require_auth`, since that
   decorator has no seam for a third "auth infrastructure is unavailable"
   outcome) that tries basic-then-bearer (this blueprint has no session
@@ -320,7 +320,7 @@ def _basic_challenge_response() -> Response:
     return Response("Authentication required\n", 401, {"WWW-Authenticate": 'Basic realm="Alert Gateway"'})
 
 
-def _require_cached_alert_auth(fn):
+def _require_cached_auth(fn):
     """`require_auth(methods=API_ONLY)`-shaped, but cache-fronted and 503-capable. See module docstring section 2."""
 
     @wraps(fn)
@@ -328,7 +328,7 @@ def _require_cached_alert_auth(fn):
         try:
             principal = _resolve_cached_principal()
         except CredentialCacheUnavailable:
-            logger.warning("CredentialCache unavailable for POST /alert from %s", request.remote_addr)
+            logger.warning("CredentialCache unavailable for %s %s from %s", request.method, request.path, request.remote_addr)
             return (
                 jsonify(
                     {
@@ -402,7 +402,7 @@ def _unknown_client_response(client: str) -> Tuple[Response, int]:
 
 def _require_alert_permission(fn):
     """
-    Wraps `_require_cached_alert_auth` (auth) with this route's specific
+    Wraps `_require_cached_auth` (auth) with this route's specific
     authorization rule (module docstring section 1): `has_permission`
     for the effective client, AND clientless additionally requires
     `is_master_admin()`. On success, stashes the already-normalized
@@ -438,7 +438,7 @@ def _require_alert_permission(fn):
         g.alert_client = client
         return fn(*args, **kwargs)
 
-    return _require_cached_alert_auth(permission_checked)
+    return _require_cached_auth(permission_checked)
 
 
 @api_bp.route("/alert", methods=["POST"])

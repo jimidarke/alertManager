@@ -72,7 +72,7 @@ def test_db_migrate_discovers_it_as_version_4():
     assert versions.get(4) == "0004_clients.sql"
 
 
-def test_all_four_migrations_coexist_in_sorted_order():
+def test_all_migrations_coexist_in_sorted_order():
     migrations = db_migrate.discover_migrations(MIGRATION_PATH.parent)
     names_in_order = [m.name for m in migrations]
     assert names_in_order == [
@@ -80,6 +80,7 @@ def test_all_four_migrations_coexist_in_sorted_order():
         "0002_identity.sql",
         "0003_email_log.sql",
         "0004_clients.sql",
+        "0005_alert_feed_index.sql",
     ]
 
 

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # Alert Manager - Technical Reference
 
-**Version:** 3.6.0
+**Version:** 3.7.0
 **Last Updated:** 2026-12-07
 
 ## Project Purpose
@@ -77,12 +77,17 @@ Pathways are loaded by `pathways/pathway_manager.py` (`PathwayManager`) and inst
 ### HTTP Gateway
 - **Host**: `alert.d-t.pw` (port 443, HTTPS only via `nginx-proxy`) -- as of v2.0.0 the `http-gateway` container publishes **no** host port; container-internal `:8080` is not reachable from outside the Docker host at all
 - **Implementation**: `src/gateway/` (Flask app-factory package, `create_app()`; replaces the deleted `src/http_gateway.py`), served by gunicorn (`gateway.wsgi:app`, 1 worker x 8 gthread threads) -- organized into five blueprints, each with its own auth policy:
-  - **`api`** (`gateway/api/`) -- `GET /health` (no auth), `POST /alert`, `POST /test`, `GET /docs` (serves `CLIENTNODE.md`) and `GET /docs/<f>` (both unauthenticated) -- Basic/Bearer only, never a session cookie
+  - **`api`** (`gateway/api/`) -- `GET /health` (no auth), `POST /alert`, `POST /test`, `GET /docs` (serves `CLIENTNODE.md`) and `GET /docs/<f>` (both unauthenticated), plus the alert feed in `gateway/api/feed.py`: `GET /api/alerts` and `GET /api/alerts/status` (scoped by `logs:read`) -- Basic/Bearer only, never a session cookie
   - **`auth`** (`gateway/auth/`) -- `GET/POST /login`, `POST /logout`, `GET /api/whoami` (session, Basic, or Bearer)
   - **`logs`** (`gateway/logs/`) -- `GET /logs` (page), `GET /api/logs/list`, `GET /api/logs/tail`, `GET /api/logs/chunk` -- session **or** Basic/Bearer (keeps `curl -u` shell-test workflows working)
   - **`dashboard`** (`gateway/dashboard/`) -- `GET /dashboard` (page), `GET /api/dashboard/summary`, `GET /api/dashboard/groups` (alerts grouped client -> source, latest 30 per source at the selected `levels`; the level cards are multi-select filters, default critical+warning+notice) -- session only
   - **`admin`** (`gateway/admin/`) -- `GET /admin/users`, `GET/POST /admin/users/new`, `GET/POST /admin/users/<username>/edit`, `POST .../disable|enable|reset-password`, `POST .../tokens/new`, `POST .../tokens/<id>/revoke`, `POST /admin/users/<username>/delete`, `GET /admin/clients`, `GET/POST /admin/clients/new`, `POST /admin/clients/<name>/disable|enable|delete` -- session only, `master_admin` role required. Delete is a second step: only a *disabled* user/client can be deleted (and never yourself); it removes just the identity/registry rows (a user's tokens and personal `user:<name>` role go with them) and never touches alerts, logs or `auth_audit`
 - **Auth**: session cookie (browser, 12h sliding, `HttpOnly`/`Secure`/`SameSite=Lax`, Flask-WTF CSRF-protected) for `dashboard`/`admin`/browser use of `logs`; HTTP Basic Auth or Bearer Token (argon2id password hash / SHA-256-hashed token, against the Postgres identity store) for `api` and script/device use of `logs`. See "User Access Control" below and `docs/AUTH.md` for the full model.
+
+### Alert Feed (output, not a pathway)
+`src/gateway/api/feed.py` lets scripts and LLM agents pull stored alerts as JSON. It runs inside `http-gateway` and only reads the `alerts` table. **`docs/ALERT_FEED.md` is the only feed spec**; the skill's `references/alert-feed.md` is a symlink to it, and `skills/alert-manager/scripts/read-alerts.py` is the reference consumer.
+- The cursor is a UTC epoch second over `alerts.created_at` (database time), never the sender's `timestamp`. It is lossless only because pages stop 5s before database now and never split a second; keep both rules.
+- Client scoping for the feed and the dashboard lives in `src/gateway/alert_query.py`.
 
 ### SNMP Gateway (DEPRECATED)
 - **Status**: Deprecated as of v2.0.2
@@ -495,6 +500,7 @@ All reference docs live in `docs/` (except `README.md`, `CHANGELOG.md` at root).
 
 **Integration & payload**
 - **CLIENTNODE.md** - The single payload specification and client integration guide (public, served at `GET /docs`)
+- **ALERT_FEED.md** - Reading alerts out: the JSON cursor feed for scripts and LLM agents (public, `GET /docs/ALERT_FEED.md`)
 
 **Gateways & transports**
 - **HTTP_GATEWAY.md** - HTTP API reference (sessions, `api`/`logs`/`dashboard`/`admin` blueprints)

@@ -10,6 +10,7 @@ new credentials for a sender.
 - [Auth model summary](#auth-model-summary)
 - [The client field's authorization rules](#the-client-fields-authorization-rules)
 - [Provisioning a new sender account](#provisioning-a-new-sender-account)
+- [Provisioning a read-only account](#provisioning-a-read-only-account)
 - [Verifying credentials](#verifying-credentials)
 - [Env-var naming conventions](#env-var-naming-conventions)
 - [Troubleshooting table](#troubleshooting-table)
@@ -20,7 +21,7 @@ new credentials for a sender.
 The service has two independent access surfaces:
 
 - **The alert-submission API** (`/alert`, `/test`, `/health`, `/api/whoami`,
-  `/api/logs/*`) — **HTTP Basic or Bearer token only, never a session
+  `/api/alerts`, `/api/logs/*`) — **HTTP Basic or Bearer token only, never a session
   cookie.** This is what anything scripted or automated should use.
 - **The browser dashboard/admin UI** (`/login`, `/dashboard`, `/admin/*`) —
   session cookies, CSRF-protected forms. Not relevant to a sender — if
@@ -75,7 +76,7 @@ docker exec -it <gateway-container> python3 tools/user-manager.py create-user my
 docker exec -it <gateway-container> python3 tools/user-manager.py create-role my-sender-role --description 'Alert submission for my-client'
 docker exec -it <gateway-container> python3 tools/user-manager.py add-scope my-sender-role my-client alerts:write
 docker exec -it <gateway-container> python3 tools/user-manager.py grant-role my-sender my-sender-role
-docker exec -it <gateway-container> python3 tools/user-manager.py create-token my-sender   # prints amt_... exactly once — save it now
+docker exec -it <gateway-container> python3 tools/user-manager.py create-token my-sender-token --username my-sender   # prints amt_... exactly once — save it now
 ```
 
 Before any of this works for a non-empty `client`, an operator with
@@ -87,6 +88,13 @@ ask the user for existing credentials, or ask them (or someone who does have
 access) to run the provisioning steps and hand you the resulting
 username/password or token.
 
+## Provisioning a read-only account
+
+For anything that consumes alerts (`GET /api/alerts`), grant `logs:read` and
+not `alerts:write`. The commands are in `references/alert-feed.md` under
+"Authentication". Scope it to the clients it needs rather than `'*'`. Verify
+with `scripts/read-alerts.py status`, which lists the clients it can read.
+
 ## Verifying credentials
 
 After creating or rotating a credential, always confirm it works before
@@ -97,10 +105,9 @@ curl -s -u my-sender:'...' https://alert.d-t.pw/api/whoami
 # or: curl -s -H "Authorization: Bearer amt_..." https://alert.d-t.pw/api/whoami
 ```
 
-Response includes the account's username, its resolved `default_client`,
-whether it holds the top administrative role, and its scopes — everything
-you need to confirm the account can actually do what you provisioned it for
-before moving on to a real send.
+Response includes the account's username, its `default_client`, and whether
+it holds the top administrative role. It does not list scopes, so a success
+here proves the credential works, not that it can send as a given client.
 
 ## Env-var naming conventions
 

@@ -54,7 +54,7 @@ Three auth policies apply, per blueprint (see `docs/AUTH.md` for the full model)
 
 | Blueprint | Routes | Accepted auth |
 |-----------|--------|----------------|
-| `api` | `/health`\*, `/alert`, `/test`, `/docs`, `/docs/<f>`\* | Basic Auth or Bearer token only (no session cookie accepted) |
+| `api` | `/health`\*, `/alert`, `/test`, `/api/alerts`, `/api/alerts/status`, `/docs`, `/docs/<f>`\* | Basic Auth or Bearer token only (no session cookie accepted) |
 | `logs` | `/logs`, `/api/logs/list`, `/api/logs/tail`, `/api/logs/chunk` | Session cookie **or** Basic/Bearer -- keeps existing `curl -u` / shell-test workflows working alongside the browser UI |
 | `dashboard` | `/dashboard`, `/api/dashboard/*` | Session cookie only |
 | `admin` | `/admin/users*` | Session cookie only, and the account must hold the `master_admin` role |
@@ -175,6 +175,15 @@ Generates and sends a test alert. No payload required.
   }
 }
 ```
+
+### Alert Feed
+
+```bash
+GET /api/alerts/status   # server time, readable clients, valid filters
+GET /api/alerts          # alerts as JSON, paged by a UTC timestamp cursor
+```
+
+Read-only output for scripts, services and LLM agents. Basic or Bearer, scoped by `logs:read`. Full contract: [ALERT_FEED.md](ALERT_FEED.md).
 
 ### Documentation Endpoints
 

@@ -22,6 +22,7 @@ before or after `csrf.init_app(app)` (gateway/__init__.py's create_app()).
 from gateway.auth import csrf
 
 from .routes import api_bp
+from . import feed  # noqa: F401 -- registers GET /api/alerts and /api/alerts/status on api_bp
 
 csrf.exempt(api_bp)
 
