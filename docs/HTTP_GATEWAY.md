@@ -54,12 +54,12 @@ Three auth policies apply, per blueprint (see `docs/AUTH.md` for the full model)
 
 | Blueprint | Routes | Accepted auth |
 |-----------|--------|----------------|
-| `api` | `/health`\*, `/alert`, `/test`, `/api/alerts`, `/api/alerts/status`, `/docs`, `/docs/<f>`\* | Basic Auth or Bearer token only (no session cookie accepted) |
+| `api` | `/health`\*, `/alert`, `/test`, `/api/alerts`, `/api/alerts/status`, `/docs`\*, `/docs/<f>`\* | Basic Auth or Bearer token only (no session cookie accepted) |
 | `logs` | `/logs`, `/api/logs/list`, `/api/logs/tail`, `/api/logs/chunk` | Session cookie **or** Basic/Bearer -- keeps existing `curl -u` / shell-test workflows working alongside the browser UI |
 | `dashboard` | `/dashboard`, `/api/dashboard/*` | Session cookie only |
 | `admin` | `/admin/users*` | Session cookie only, and the account must hold the `master_admin` role |
 
-\* `/health` requires no auth at all; `/docs/<filename>` is intentionally unauthenticated (ported verbatim from the original gateway).
+\* `/health`, `/docs` and `/docs/<filename>` require no auth at all.
 
 ```bash
 # Basic Authentication
@@ -192,7 +192,7 @@ GET /docs
 GET /docs/<filename>
 ```
 
-Both are unauthenticated. `GET /docs` serves `CLIENTNODE.md` (the public payload contract) as `text/markdown`. `GET /docs/<filename>` serves an arbitrary file from `/data/docs` (the repo's `docs/`, already public), with directory-traversal protection.
+Both are unauthenticated. `GET /docs` serves `CLIENTNODE.md` (the public payload contract) as `text/markdown`. `GET /docs/<filename>` serves an arbitrary file from `/data/docs` (the repo's `docs/`, already public), with directory-traversal protection. That includes the terminal viewer, `GET /docs/alert-console.sh`.
 
 ## Browser-Facing Pages
 

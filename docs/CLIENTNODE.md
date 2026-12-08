@@ -1,6 +1,6 @@
 # Alert Manager Client Integration Reference
 
-**Version:** 3.7.0
+**Version:** 3.8.0
 **Last Updated:** 2026-12-07
 
 How to send alerts to the Alert Manager from your own systems, and [read them
@@ -269,6 +269,20 @@ Continue immediately while `has_more` is true, otherwise wait about 15 seconds.
 Full spec: <https://alert.d-t.pw/docs/ALERT_FEED.md>. Ready-made stdlib Python client:
 [`read-alerts.py`](https://github.com/jimidarke/alertManager/blob/main/skills/alert-manager/scripts/read-alerts.py)
 (`status`, `recent --hours 6`, `poll --state FILE`).
+
+### Watch alerts in a Linux terminal
+
+`alert-console` is a live viewer for people. It is one bash script that needs `curl` and `jq`:
+
+```bash
+curl -fsSo alert-console https://alert.d-t.pw/docs/alert-console.sh   # no login needed to download
+chmod +x alert-console
+./alert-console        # first run asks for your login and filters; --help lists the options
+```
+
+It saves the login (in plain text, readable only by you), filters and feed position in
+`./.alert-console`, so each directory you run it from is a separate view.
+[More about it](https://github.com/jimidarke/alertManager/tree/main/clients/alert-console).
 
 ---
 

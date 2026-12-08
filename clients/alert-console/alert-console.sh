@@ -1,0 +1,1 @@
+../../docs/alert-console.sh

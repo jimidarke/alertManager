@@ -1,6 +1,6 @@
 # Alert Manager
 
-![Version](https://img.shields.io/badge/version-3.7.0-blue.svg)
+![Version](https://img.shields.io/badge/version-3.8.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Python](https://img.shields.io/badge/python-3.8+-blue.svg)
 
@@ -395,6 +395,7 @@ The web dashboard (`/dashboard`) and streaming log viewer (`/logs`) provide the 
 - **[docs/CLIENTNODE.md](docs/CLIENTNODE.md)** - The single payload contract and client integration guide (public, also served at `GET /docs`)
 - **[docs/ALERT_FEED.md](docs/ALERT_FEED.md)** - Reading alerts back out: the JSON cursor feed
 - **[sdk/python/README.md](sdk/python/README.md)** - Python SDK usage
+- **[clients/alert-console/](clients/alert-console/)** - Live alert viewer for a Linux terminal (bash, `curl`, `jq`), with guided setup and one saved view per directory
 - **[skills/alert-manager/](skills/alert-manager/)** - Claude Code skill: teaches an LLM agent the payload contract, SDK, and linux-agent so it can integrate correctly on the first try (`install.sh` copies it into `~/.claude/skills/`)
 - **[sample-payload/](sample-payload/)** - JSON payload reference examples
 

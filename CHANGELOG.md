@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-07
+
+### Added
+- **`clients/alert-console/`**, a bash live viewer for the alert feed. Guided setup saves the login,
+  client/level/category/source filters and feed cursor in `./.alert-console` of the current
+  directory, so each directory is a separate view. Download it without a login from
+  `GET /docs/alert-console.sh`.
+
 ### Changed
 - `GET /docs` (`docs/CLIENTNODE.md`) now summarizes reading alerts from the feed.
 

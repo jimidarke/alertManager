@@ -140,9 +140,19 @@ Good to know:
 - **Backfills look new.** If an operator runs `tools/backfill_file_logs.py`, the restored alerts
   arrive with the current `received_at`.
 
-## Ready-made reader
+## Ready-made readers
 
-`skills/alert-manager/scripts/read-alerts.py` needs only Python 3 and the environment variables
+**For a person at a terminal:** [`clients/alert-console/`](https://github.com/jimidarke/alertManager/tree/main/clients/alert-console)
+is a bash live view with guided setup, colour, and saved login, filters and cursor per directory.
+Any gateway serves the script unauthenticated:
+
+```bash
+curl -fsSo alert-console https://alert.d-t.pw/docs/alert-console.sh   # no login needed to download
+chmod +x alert-console
+./alert-console        # first run asks for your login and filters; --help lists the options
+```
+
+**For scripts and agents:** `skills/alert-manager/scripts/read-alerts.py` needs only Python 3 and the environment variables
 `ALERT_MANAGER_URL` and `ALERT_MANAGER_TOKEN`:
 
 ```bash
