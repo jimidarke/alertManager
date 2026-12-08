@@ -1,6 +1,6 @@
 # Alert Manager Client Integration Reference
 
-**Version:** 3.4.1
+**Version:** 3.5.0
 **Last Updated:** 2026-10-26
 
 How to send alerts to the Alert Manager from your own systems. This is the complete payload
@@ -49,7 +49,7 @@ be recovered. Five failed logins in a row lock the account for 15 minutes.
 | `level` | string | `critical`, `warning`, `notice`, `info`, `debug` |
 | `category` | string | See [Categories](#categories) |
 | `title` | string | Short summary |
-| `message` | string | Detail. Multiline is fine |
+| `message` | string | Detail. Multiline is fine. The dashboard renders `<a href>` (absolute `http`, `https` or `mailto` URLs only), `<b>`, `<strong>`, `<i>`, `<em>`, `<u>`, `<code>` and `<br>`; any other tag is shown as text. File logs keep the raw markup |
 | `source` | string | Stable identifier for the sending system, e.g. `web-server-01`. Must be a string, not an object |
 
 ### Optional fields

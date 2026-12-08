@@ -58,7 +58,10 @@ const {
     recordCollapseChoice,
     readCollapseState,
     persistCollapseState,
-    truncateMessage,
+    safeHref,
+    parseMessage,
+    truncateRuns,
+    renderMessage,
     buildSummaryUrl,
     buildGroupsUrl,
     clientDisplayValue,
@@ -289,38 +292,150 @@ test("collapse state round-trips through storage and degrades on garbage/throws"
 // 120-char message truncation
 // ---------------------------------------------------------------------
 
-test("truncateMessage leaves a message shorter than 120 chars unchanged", () => {
-    const msg = "x".repeat(50);
-    assert.equal(truncateMessage(msg), msg);
+const visible = (runs) => runs.map((r) => r.text).join("");
+const truncated = (msg, max) => visible(truncateRuns(parseMessage(msg), max));
+
+test("truncateRuns leaves messages of up to 120 visible chars unchanged", () => {
+    assert.equal(truncated("x".repeat(50)), "x".repeat(50));
+    assert.equal(truncated("x".repeat(120)), "x".repeat(120));
 });
 
-test("truncateMessage leaves a message of exactly 120 chars unchanged (no ellipsis)", () => {
-    const msg = "x".repeat(120);
-    const result = truncateMessage(msg);
-    assert.equal(result, msg);
-    assert.equal(result.length, 120);
+test("truncateRuns cuts longer messages to 120 + '...' and honors a custom max", () => {
+    assert.equal(truncated("x".repeat(121)), "x".repeat(120) + "...");
+    assert.equal(truncated("hello world", 5), "hello...");
 });
 
-test("truncateMessage truncates a message longer than 120 chars to 120 + '...'", () => {
-    const msg = "x".repeat(150);
-    const result = truncateMessage(msg);
-    assert.equal(result, "x".repeat(120) + "...");
-    assert.equal(result.length, 123);
+test("truncateRuns counts visible text, not markup, and keeps a cut link linked", () => {
+    const link = '<a href="https://example.com/' + "p".repeat(200) + '">View</a>';
+    assert.equal(truncated(link), "View");
+    const runs = truncateRuns(parseMessage('ab <a href="https://example.com/">click here</a> tail'), 8);
+    assert.equal(visible(runs), "ab click...");
+    assert.equal(runs[1].text, "click");
+    assert.equal(runs[1].href, "https://example.com/");
+    assert.equal(runs[2].href, null);
 });
 
-test("truncateMessage truncates a message of 121 chars (one over the boundary)", () => {
-    const msg = "x".repeat(121);
-    const result = truncateMessage(msg);
-    assert.equal(result, "x".repeat(120) + "...");
+// ---------------------------------------------------------------------
+// parseMessage / safeHref / renderMessage -- allowlisted markup
+// ---------------------------------------------------------------------
+
+test("parseMessage handles null/undefined/empty", () => {
+    for (const value of [null, undefined, ""]) {
+        assert.deepEqual(parseMessage(value), []);
+    }
 });
 
-test("truncateMessage respects a custom maxLength", () => {
-    assert.equal(truncateMessage("hello world", 5), "hello...");
+test("parseMessage extracts links with any quoting and case, dropping other attributes", () => {
+    for (const tag of [
+        '<a href="https://example.com/x">',
+        "<a href='https://example.com/x'>",
+        "<a href=https://example.com/x>",
+        '<A onclick="evil()" HREF = "https://example.com/x" style="color:red">',
+    ]) {
+        assert.deepEqual(parseMessage("see " + tag + "here</a>."), [
+            { text: "see ", href: null, tags: [] },
+            { text: "here", href: "https://example.com/x", tags: [] },
+            { text: ".", href: null, tags: [] },
+        ]);
+    }
 });
 
-test("truncateMessage coerces null/undefined to an empty string instead of throwing", () => {
-    assert.equal(truncateMessage(null), "");
-    assert.equal(truncateMessage(undefined), "");
+test("parseMessage supports nested formatting and br", () => {
+    assert.deepEqual(parseMessage("<b>a<i>b</i></b><br/>c"), [
+        { text: "a", href: null, tags: ["b"] },
+        { text: "b", href: null, tags: ["b", "i"] },
+        { text: "\n", href: null, tags: [] },
+        { text: "c", href: null, tags: [] },
+    ]);
+});
+
+test("parseMessage decodes entities once, and only when markup is present", () => {
+    const runs = parseMessage('<a href="https://example.com/?a=1&amp;b=2">x &amp;lt; &lt;b&gt;</a>');
+    assert.equal(runs[0].href, "https://example.com/?a=1&b=2");
+    assert.equal(visible(runs), "x &lt; <b>");
+    assert.equal(visible(parseMessage("plain &amp; simple")), "plain &amp; simple");
+});
+
+test("safeHref accepts only absolute http(s)/mailto URLs", () => {
+    assert.equal(safeHref("https://example.com/"), "https://example.com/");
+    assert.equal(safeHref("http://example.com/"), "http://example.com/");
+    assert.equal(safeHref("mailto:a@example.com"), "mailto:a@example.com");
+    for (const bad of [
+        "javascript:alert(1)",
+        " JaVaScRiPt:alert(1)",
+        "java\tscript:alert(1)",
+        "java&#115;cript:alert(1)",
+        "data:text/html,<script>1</script>",
+        "vbscript:x",
+        "file:///etc/passwd",
+        "/admin/users",
+        "//example.com",
+        "",
+        null,
+    ]) {
+        assert.equal(safeHref(bad), null, String(bad));
+    }
+});
+
+test("parseMessage shows the text of an unsafe link, unlinked", () => {
+    assert.deepEqual(parseMessage('<a href="javascript:alert(1)">x</a>'), [{ text: "x", href: null, tags: [] }]);
+});
+
+test("parseMessage leaves everything outside the allowlist as literal text", () => {
+    for (const msg of [
+        "<script>alert(1)</script>",
+        '<img src=x onerror="alert(1)">',
+        'File "a.py", line 1, in <module>',
+        "x < 5 && y > 3",
+        "<abbr>x</abbr>",
+        '<a href="https://example.com',
+        "line1\nline2",
+    ]) {
+        assert.deepEqual(parseMessage(msg), [{ text: msg, href: null, tags: [] }]);
+    }
+});
+
+test("parseMessage tolerates stray and unclosed tags", () => {
+    assert.equal(visible(parseMessage("</b>a</a><b>b<i>c</b>d")), "abcd");
+});
+
+test("renderMessage builds safe DOM: link attributes, nesting, and no click bubbling to the row", () => {
+    const makeNode = (tag) => ({
+        tag,
+        children: [],
+        listeners: {},
+        set textContent(value) {
+            this.children = value === "" ? [] : [value];
+        },
+        appendChild(child) {
+            this.children.push(child);
+        },
+        addEventListener(type, fn) {
+            this.listeners[type] = fn;
+        },
+    });
+    globalThis.document = { createElement: makeNode, createTextNode: (text) => text };
+    try {
+        const el = makeNode("pre");
+        el.children = ["stale"];
+        renderMessage(el, parseMessage('<script> <a href="https://example.com/">go <b>now</b></a>'));
+        assert.equal(el.children.length, 2);
+        assert.equal(el.children[0], "<script> ");
+        const a = el.children[1];
+        assert.equal(a.tag, "a");
+        assert.equal(a.href, "https://example.com/");
+        assert.equal(a.title, "https://example.com/");
+        assert.equal(a.target, "_blank");
+        assert.equal(a.rel, "noopener noreferrer");
+        assert.equal(a.children[0], "go ");
+        assert.equal(a.children[1].tag, "b");
+        assert.deepEqual(a.children[1].children, ["now"]);
+        let stopped = false;
+        a.listeners.click({ stopPropagation: () => (stopped = true) });
+        assert.ok(stopped);
+    } finally {
+        delete globalThis.document;
+    }
 });
 
 // ---------------------------------------------------------------------

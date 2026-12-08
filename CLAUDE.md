@@ -4,8 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # Alert Manager - Technical Reference
 
-**Version:** 3.4.1
-**Last Updated:** 2026-10-26
+**Version:** 3.5.0
+**Last Updated:** 2026-12-07
 
 ## Project Purpose
 

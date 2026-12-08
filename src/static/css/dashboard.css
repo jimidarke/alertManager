@@ -347,6 +347,12 @@ details[open] > .group-summary::before {
     overflow-wrap: anywhere;
 }
 
+/* Links inside a message (see dashboard.js's renderMessage) */
+.alert-cell-message a,
+.modal-message a {
+    text-decoration: underline;
+}
+
 /* ============================================
    Empty state
    ============================================ */

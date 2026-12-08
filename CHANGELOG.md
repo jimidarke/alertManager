@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-07
+
+### Added
+- **Dashboard messages render links and simple formatting.** `<a href>` (absolute `http`/`https`/
+  `mailto` only), `<b>`, `<strong>`, `<i>`, `<em>`, `<u>`, `<code>` and `<br>` in an alert's
+  `message` now render in the rows and the detail modal; all other markup is still shown as
+  literal text. Row truncation counts visible characters instead of markup.
+
 ## [3.4.1] - 2026-10-26
 
 ### Changed

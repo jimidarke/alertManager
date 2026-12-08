@@ -38,8 +38,14 @@
  * of untrusted text is assigned via `.textContent` (including the raw
  * JSON block -- `JSON.stringify(...)` assigned to `.textContent` is safe
  * regardless of what characters end up inside those quotes, because
- * `textContent` never interprets its input as markup). `common.js`'s
- * `escapeHtml` exists for call sites that build markup via string
+ * `textContent` never interprets its input as markup).
+ *
+ * The one place markup is honored is the alert `message`: parseMessage()
+ * recognizes a fixed tag allowlist (links + basic formatting), keeps only
+ * `href` and only when safeHref() accepts its scheme, and leaves anything
+ * else as literal text. renderMessage() then builds those elements with
+ * createElement/createTextNode -- sender markup never reaches the browser's
+ * HTML parser. `common.js`'s `escapeHtml` exists for call sites that build markup via string
  * interpolation; this file has none, so it isn't imported here. A
  * grep-based static check in tests/js/test_dashboard.mjs asserts the
  * literal string "innerHTML" does not appear anywhere in this file, as a
@@ -271,19 +277,97 @@
     }
 
     // ------------------------------------------------------------------
-    // Pure logic: message truncation (client-side only -- the API sends
-    // the FULL message; see gateway/dashboard/routes.py's
-    // `_serialize_critical_row` docstring)
+    // Pure logic: message markup + truncation (client-side only -- the API
+    // sends the FULL raw message). See the file header's TEXT-INSERTION
+    // SAFETY section before changing the allowlists.
     // ------------------------------------------------------------------
 
-    /** Truncates to `maxLength` chars (default 120) with a "..." suffix; a shorter/equal-length message is returned unchanged. Coerces null/undefined to "". */
-    function truncateMessage(message, maxLength) {
-        const limit = typeof maxLength === "number" ? maxLength : MESSAGE_TRUNCATE_LENGTH;
-        const str = message === null || message === undefined ? "" : String(message);
-        if (str.length <= limit) {
-            return str;
+    const SAFE_LINK_PROTOCOLS = ["http:", "https:", "mailto:"];
+    // Attribute text may not contain < or >, even quoted: that keeps matching
+    // linear on hostile input, and valid URLs never contain them raw.
+    const MESSAGE_TAG_RE = /<(\/?)(a|b|strong|i|em|u|code|br)(\s(?:"[^"<>]*"|'[^'<>]*'|[^"'<>])*)?\/?>/gi;
+    const HREF_RE = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/i;
+    const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
+
+    function decodeEntities(text) {
+        return text.replace(/&(?:amp|lt|gt|quot|#39);/g, function (entity) {
+            return ENTITIES[entity];
+        });
+    }
+
+    /** Normalized URL if `url` is an absolute http(s)/mailto URL, else null. */
+    function safeHref(url) {
+        try {
+            const parsed = new URL(url);
+            return SAFE_LINK_PROTOCOLS.indexOf(parsed.protocol) !== -1 ? parsed.href : null;
+        } catch (e) {
+            return null; // relative or malformed
         }
-        return str.slice(0, limit) + "...";
+    }
+
+    /**
+     * Splits a message into `{text, href, tags}` runs: `href` is a safe URL
+     * or null, `tags` the open formatting tags, outermost first. Tags outside
+     * the allowlist stay in `text` verbatim (e.g. a traceback's "<module>").
+     * Entities are decoded only when the message contains allowlisted markup,
+     * so plain-text messages are shown exactly as sent.
+     */
+    function parseMessage(message) {
+        const str = message === null || message === undefined ? "" : String(message);
+        const runs = [];
+        let href = null;
+        let tags = [];
+        let position = 0;
+
+        function pushText(text) {
+            if (text) {
+                runs.push({ text: text, href: href, tags: tags.slice() });
+            }
+        }
+
+        for (const match of str.matchAll(MESSAGE_TAG_RE)) {
+            pushText(decodeEntities(str.slice(position, match.index)));
+            position = match.index + match[0].length;
+
+            const closing = match[1] === "/";
+            const tag = match[2].toLowerCase();
+            if (tag === "br") {
+                pushText("\n");
+            } else if (tag === "a") {
+                const attr = closing ? null : HREF_RE.exec(match[3] || "");
+                href = attr ? safeHref(decodeEntities(attr[1] || attr[2] || attr[3] || "")) : null;
+            } else if (!closing) {
+                if (tags.indexOf(tag) === -1) {
+                    tags.push(tag); // no repeats, so nesting depth stays bounded
+                }
+            } else {
+                tags = tags.filter(function (open) {
+                    return open !== tag;
+                });
+            }
+        }
+
+        const rest = str.slice(position);
+        pushText(position > 0 ? decodeEntities(rest) : rest);
+        return runs;
+    }
+
+    /** Limits runs to `maxLength` visible chars (default 120), appending a plain "..." run when anything was cut. */
+    function truncateRuns(runs, maxLength) {
+        let remaining = typeof maxLength === "number" ? maxLength : MESSAGE_TRUNCATE_LENGTH;
+        const result = [];
+        for (const run of runs) {
+            if (run.text.length > remaining) {
+                if (remaining > 0) {
+                    result.push(Object.assign({}, run, { text: run.text.slice(0, remaining) }));
+                }
+                result.push({ text: "...", href: null, tags: [] });
+                break;
+            }
+            result.push(run);
+            remaining -= run.text.length;
+        }
+        return result;
     }
 
     // ------------------------------------------------------------------
@@ -438,6 +522,41 @@
         return td;
     }
 
+    function createMessageLink(href) {
+        const link = document.createElement("a");
+        link.href = href;
+        link.title = href; // show the real destination, whatever the link text claims
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.addEventListener("click", function (event) {
+            event.stopPropagation(); // don't also open the row's detail modal
+        });
+        return link;
+    }
+
+    /** Replaces `el`'s content with parseMessage() runs; adjacent runs of one link share a single <a>. */
+    function renderMessage(el, runs) {
+        el.textContent = "";
+        let link = null;
+        let linkHref = null;
+        runs.forEach(function (run) {
+            if (run.href !== linkHref) {
+                linkHref = run.href;
+                link = linkHref ? createMessageLink(linkHref) : null;
+                if (link) {
+                    el.appendChild(link);
+                }
+            }
+            let parent = link || el;
+            run.tags.forEach(function (tag) {
+                const child = document.createElement(tag);
+                parent.appendChild(child);
+                parent = child;
+            });
+            parent.appendChild(document.createTextNode(run.text));
+        });
+    }
+
     function createAlertCell(title, message) {
         const td = document.createElement("td");
         td.className = "col-alert";
@@ -448,7 +567,7 @@
 
         const msgEl = document.createElement("span");
         msgEl.className = "alert-cell-message";
-        msgEl.textContent = truncateMessage(message);
+        renderMessage(msgEl, truncateRuns(parseMessage(message)));
 
         td.appendChild(titleEl);
         td.appendChild(msgEl);
@@ -659,7 +778,7 @@
         setDefinitionField("dashboard-modal-field-client", alert.client);
         setDefinitionField("dashboard-modal-field-ingestion-source", alert.ingestion_source);
 
-        els.modalMessage.textContent = alert.message === null || alert.message === undefined ? "" : String(alert.message);
+        renderMessage(els.modalMessage, parseMessage(alert.message));
 
         renderMetadataTable(alert.metadata);
 
@@ -827,7 +946,10 @@
         recordCollapseChoice: recordCollapseChoice,
         readCollapseState: readCollapseState,
         persistCollapseState: persistCollapseState,
-        truncateMessage: truncateMessage,
+        safeHref: safeHref,
+        parseMessage: parseMessage,
+        truncateRuns: truncateRuns,
+        renderMessage: renderMessage,
         buildSummaryUrl: buildSummaryUrl,
         buildGroupsUrl: buildGroupsUrl,
         clientDisplayValue: clientDisplayValue,
