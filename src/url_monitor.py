@@ -34,7 +34,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 _DEFAULT_SETTINGS = {
-    'interval_seconds': 60,
+    'interval_seconds': 600,
     'timeout_seconds': 5,
     'max_response_ms': 200,
     'expected_status': 200,

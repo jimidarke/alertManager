@@ -63,7 +63,7 @@ Classification:
 - `metadata`: `{url, status_code, response_ms, threshold_ms, expected_status, state, previous_state, failure, duration_seconds (for recovery/reminders)}` — omit nulls.
 - Titles like `"{name} is DOWN"`, `"{name} slow response ({response_ms}ms)"`, `"{name} recovered"`, `"{name} OK"`.
 
-**Scheduling**: one `IntervalTrigger` job per URL (id `url_{name}`, `replace_existing=True`, per-URL `interval_seconds` falling back to a global default of 60). `max_instances=1`, `coalesce=True` so a slow/hung check can't stack. Run one immediate sweep at startup (wrapped in try/except per URL, like feed_aggregator's initial fetch).
+**Scheduling**: one `IntervalTrigger` job per URL (id `url_{name}`, `replace_existing=True`, per-URL `interval_seconds` falling back to a global default of 600). `max_instances=1`, `coalesce=True` so a slow/hung check can't stack. Run one immediate sweep at startup (wrapped in try/except per URL, like feed_aggregator's initial fetch).
 
 ### 2. Config — new top-level `url_monitor` section in `data/config/docker.json` (sanitized template) and mirror in `data/config/test.json`
 
@@ -72,7 +72,7 @@ Classification:
   "enabled": true,
   "mqtt": {"broker": "mqtt-broker", "port": 1883, "topic": "alerts/input"},
   "defaults": {
-    "interval_seconds": 60,
+    "interval_seconds": 600,
     "timeout_seconds": 5,
     "max_response_ms": 200,
     "expected_status": 200,

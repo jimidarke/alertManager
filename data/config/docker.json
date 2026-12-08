@@ -183,7 +183,7 @@
       "topic": "alerts/input"
     },
     "defaults": {
-      "interval_seconds": 60,
+      "interval_seconds": 600,
       "timeout_seconds": 5,
       "max_response_ms": 200,
       "expected_status": 200,

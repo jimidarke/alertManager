@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.1] - 2026-12-07
+
+### Changed
+- URL monitor polls every 10 minutes by default (`interval_seconds` 600, was 60).
+
 ## [3.8.0] - 2026-12-07
 
 ### Added
