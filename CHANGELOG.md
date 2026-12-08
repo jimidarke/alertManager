@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.2] - 2026-12-08
+
+### Changed
+- `alert-console` 1.1.0 is easier to read: a blank line after each alert, the client/source in light
+  blue, and messages cut to 100 characters with `...`. `--json` output is unchanged.
+
 ## [3.8.1] - 2026-12-07
 
 ### Changed

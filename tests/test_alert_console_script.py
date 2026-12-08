@@ -203,7 +203,7 @@ def test_first_run_starts_an_hour_back_then_resumes(server, view):
     server.pages = [page([alert(1)], 2000), page([alert(2)], 3000)]
     first = run(view, "--once")
     assert first.returncode == 0, first.stderr
-    assert first.stdout == "1970-01-01 00:16:41 WARNING acme-co/db-01: title-1 - msg\n"
+    assert first.stdout == "1970-01-01 00:16:41 WARNING acme-co/db-01: title-1 - msg\n\n"
     assert cursors(view) == ["2000"]
     assert "title-2" in run(view, "--once").stdout
     assert [q["since"] for q in server.feed()] == [str(NOW - 3600), "2000"]
@@ -271,8 +271,18 @@ def test_json_is_one_object_per_line(server, view):
 def test_text_output_strips_terminal_escapes(server, view):
     server.pages = [page([alert(1, title="a\x1b[31mb\nc", message="x\r\ny\x07\x9b2J‮  é", source="s\x1b")])]
     out = run(view, "--once").stdout
-    assert len(out.splitlines()) == 1 and "é" in out
+    assert len(out.splitlines()) == 2 and out.endswith("\n\n") and "é" in out  # the alert and its blank line
     assert not any(ch in out for ch in "\x1b\r\x07\x9b‮ ")
+
+
+def test_long_messages_are_cut_to_100_characters(server, view):
+    alerts = [alert(1, message="é" * 100), alert(2, message="é" * 101)]
+    server.pages = [page(alerts), page(alerts)]
+    first, second = run(view, "--once").stdout.split("\n\n")[:2]
+    assert first.endswith(" - " + "é" * 100)
+    assert second.endswith(" - " + "é" * 100 + "...")
+    result = run(view, "--once", "--json")
+    assert [json.loads(line) for line in result.stdout.splitlines()] == alerts
 
 
 def test_follow_retries_5xx_and_stops_on_403(server, view):
@@ -379,6 +389,7 @@ def test_first_run_sets_up_then_tails_in_colour(server, tmp_path):
     )
     assert code == 0, screen
     assert "amt_secret" not in screen and "\x1b[33mWARNING" in screen
+    assert "\x1b[94macme-co/db-01\x1b[0m: title-1" in screen
     state = tmp_path / ".alert-console"
     assert str(state / "config.json") in screen
     config = json.loads((state / "config.json").read_text())
@@ -394,7 +405,7 @@ def test_first_run_sets_up_then_tails_in_colour(server, tmp_path):
 def test_no_color_is_respected(server, view):
     server.pages = [page([alert(1)], 2000)]
     code, screen = run_tty(view, [], "--once", NO_COLOR="1")
-    assert code == 0 and "title-1" in screen and "\x1b[33m" not in screen
+    assert code == 0 and "title-1" in screen and "\x1b[33m" not in screen and "\x1b[94m" not in screen
 
 
 def test_reconfigure_keeps_values_on_enter(server, tmp_path):

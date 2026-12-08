@@ -75,5 +75,6 @@ name. `--clients -` means alerts with no client, which only `master_admin` can s
 - Times are local, and are when the server received the alert.
 - If it is killed while printing, it may repeat some alerts next time, but won't skip any.
 - While live, it retries network and server errors, and stops on a rejected login or request.
+- Messages are cut to 100 characters, ending in `...`. `--json` prints them in full.
 - Control characters in alert text are removed, so an alert can't alter your terminal.
 - Colour is off when output is piped or `NO_COLOR` is set.

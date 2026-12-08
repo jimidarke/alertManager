@@ -13,9 +13,10 @@
 set -uo pipefail
 umask 077
 
-CONSOLE_VERSION="1.0.0"
+CONSOLE_VERSION="1.1.0"
 DEFAULT_URL="https://alert.d-t.pw"
 FIRST_RUN_SECONDS=3600
+MAX_MESSAGE=100          # characters of the message shown; --json is never cut
 STATE_DIR="$PWD/.alert-console"
 CONFIG="$STATE_DIR/config.json"
 
@@ -364,7 +365,9 @@ print_page() {
     local flags=(-r)
     ((JSON)) && flags=(-a -c)
     # shellcheck disable=SC2016  # $names etc. are jq variables
-    jq "${flags[@]}" --arg clients "$CLIENTS" --argjson json "$JSON" --argjson color "$COLOR" "$JQ_CLEAN"'
+    jq "${flags[@]}" --arg clients "$CLIENTS" --argjson json "$JSON" --argjson color "$COLOR" \
+        --argjson max "$MAX_MESSAGE" "$JQ_CLEAN"'
+        def paint($code): if $color == 1 and $code then "\u001b[\($code)m\(.)\u001b[0m" else . end;
         ($clients | split(",")) as $names
         | {critical: "1;31", warning: "33", notice: "36", info: "32", debug: "2"} as $colors
         | .alerts[]
@@ -372,10 +375,11 @@ print_page() {
         | select($clients == "" or any($names[]; . == $client))
         | if $json == 1 then . else
             (.level | clean) as $level
-            | ($level | ascii_upcase) as $label
+            | (.message // "" | clean | if length > $max then .[:$max] + "..." else . end) as $message
             | "\(.received_at | localtime | strftime("%Y-%m-%d %H:%M:%S")) "
-              + (if $color == 1 and $colors[$level] then "\u001b[\($colors[$level])m\($label)\u001b[0m" else $label end)
-              + " \($client | clean)/\(.source // "" | clean): \(.title // "" | clean) - \(.message // "" | clean)"
+              + ($level | ascii_upcase | paint($colors[$level])) + " "
+              + ("\($client | clean)/\(.source // "" | clean)" | paint("94"))
+              + ": \(.title // "" | clean) - \($message)\n"     # plus a blank line between alerts
           end' <<<"$BODY"
 }
 
