@@ -13,7 +13,7 @@
 set -uo pipefail
 umask 077
 
-CONSOLE_VERSION="1.1.0"
+CONSOLE_VERSION="1.2.0"
 DEFAULT_URL="https://alert.d-t.pw"
 FIRST_RUN_SECONDS=3600
 MAX_MESSAGE=100          # characters of the message shown; --json is never cut
@@ -24,6 +24,33 @@ CONFIG="$STATE_DIR/config.json"
 # reorder text or start a new line becomes a space. (Joining matches is several
 # times faster than gsub on long multi-line messages.)
 JQ_CLEAN='def clean: tostring | [match("[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\s]+"; "g").string] | join(" ");'
+
+# One alert as a line of text. Needs $color and $max.
+# shellcheck disable=SC2016  # $color etc. are jq variables
+JQ_LINE='def paint($code): if $color == 1 and $code then "\u001b[\($code)m\(.)\u001b[0m" else . end;
+def client_name: if (.client // "") == "" then "-" else .client end;
+def line:
+    (.level | clean) as $level
+    | (.message // "" | clean | if length > $max then .[:$max] + "..." else . end) as $message
+    | "\(.received_at | localtime | strftime("%Y-%m-%d %H:%M:%S")) "
+      + ($level | ascii_upcase | paint({critical: "1;31", warning: "33", notice: "36", info: "32", debug: "2"}[$level])) + " "
+      + ("\(client_name | clean)/\(.source // "" | clean)" | paint("94"))
+      + ": \(.title // "" | clean) - \($message)";'
+
+# Whether an alert matches the client selection. Needs $clients.
+# shellcheck disable=SC2016
+JQ_WANTED='def wanted: client_name as $client | $clients == "" or any($clients | split(",")[]; . == $client);'
+
+# How long ago an epoch second was: "just now", "10 minutes ago", "2.5 hours ago". Needs $now.
+# shellcheck disable=SC2016
+JQ_AGO='def ago:
+    def unit($n; $name): "\($n) \($name)\(if $n == 1 then "" else "s" end) ago";
+    def tenths: (. * 10 | round) / 10;
+    ([$now - ., 0] | max) as $s
+    | if $s < 60 then "just now"
+      elif $s < 3600 then unit($s / 60 | floor; "minute")
+      elif $s < 86400 then unit($s / 3600 | tenths; "hour")
+      else unit($s / 86400 | tenths; "day") end;'
 
 usage() {
     cat <<EOF
@@ -44,6 +71,7 @@ Options (this run only):
   --categories A,B    only these categories
   --source NAME       only this source (exact match)
   --json              one JSON object per line
+  --stream            print alerts as a running log, even on a terminal
   -h, --help          show this help
   -V, --version       print version
 
@@ -56,7 +84,17 @@ EOF
 }
 
 log() { printf 'alert-console: %s\n' "$*" >&2; }
-die() { local code="$1"; shift; log "error: $*"; exit "$code"; }
+die() { local code="$1"; shift; restore_terminal; log "error: $*"; exit "$code"; }
+
+# Leave the inbox's full-screen view: show the cursor, restore the terminal's
+# settings and go back to the normal screen. Safe to call more than once.
+SCREEN_ON=0 TTY_SAVED=""
+restore_terminal() {
+    ((SCREEN_ON)) || return 0
+    SCREEN_ON=0
+    [[ -n "$TTY_SAVED" ]] && stty "$TTY_SAVED" </dev/tty 2>/dev/null
+    printf '\e[?25h\e[?1049l'
+}
 
 # ---------------------------------------------------------------------------
 # HTTP
@@ -366,21 +404,102 @@ print_page() {
     ((JSON)) && flags=(-a -c)
     # shellcheck disable=SC2016  # $names etc. are jq variables
     jq "${flags[@]}" --arg clients "$CLIENTS" --argjson json "$JSON" --argjson color "$COLOR" \
-        --argjson max "$MAX_MESSAGE" "$JQ_CLEAN"'
-        def paint($code): if $color == 1 and $code then "\u001b[\($code)m\(.)\u001b[0m" else . end;
-        ($clients | split(",")) as $names
-        | {critical: "1;31", warning: "33", notice: "36", info: "32", debug: "2"} as $colors
-        | .alerts[]
-        | (if (.client // "") == "" then "-" else .client end) as $client
-        | select($clients == "" or any($names[]; . == $client))
-        | if $json == 1 then . else
-            (.level | clean) as $level
-            | (.message // "" | clean | if length > $max then .[:$max] + "..." else . end) as $message
-            | "\(.received_at | localtime | strftime("%Y-%m-%d %H:%M:%S")) "
-              + ($level | ascii_upcase | paint($colors[$level])) + " "
-              + ("\($client | clean)/\(.source // "" | clean)" | paint("94"))
-              + ": \(.title // "" | clean) - \($message)\n"     # plus a blank line between alerts
-          end' <<<"$BODY"
+        --argjson max "$MAX_MESSAGE" "$JQ_CLEAN$JQ_LINE$JQ_WANTED"'
+        .alerts[] | select(wanted)
+        | if $json == 1 then . else line + "\n" end     # plus a blank line between alerts
+        ' <<<"$BODY"
+}
+
+# ---------------------------------------------------------------------------
+# Inbox: on a terminal the screen lists the unread alerts, oldest first, and is
+# redrawn on every poll so each "[[10 minutes ago]]" stays true. Any key marks
+# what is on screen as read; if more are waiting, the next page comes up.
+# ---------------------------------------------------------------------------
+UNREAD="[]" SHOWN=0 CLEARED=0 SKEW=0 NOTE="" HEAD="" CURSOR_FILE="" FETCHED=0
+
+server_now() { local t; printf -v t '%(%s)T' -1; echo $((t + SKEW)); }
+
+# Add the alerts in BODY that match the client selection to UNREAD.
+add_unread() {
+    local merged
+    # Through stdin, not arguments: a long backlog would pass the argument size limit.
+    merged="$(printf '%s\n%s\n' "$UNREAD" "$BODY" | jq -c -s --arg clients "$CLIENTS" "$JQ_LINE$JQ_WANTED"'
+        (.[0] + [.[1].alerts[] | select(wanted)]) | unique_by(.id) | sort_by(.received_at, .id)')" || return
+    UNREAD="$merged"
+}
+
+# Save the feed position. In the inbox that is the oldest unread alert, so
+# alerts left unread when it stops are shown again next time.
+save_position() {
+    local position="$FETCHED"
+    [[ -n "$CURSOR_FILE" ]] || return 0
+    if ((INBOX)); then
+        position="$(jq -r --argjson fetched "$FETCHED" 'map(.received_at) | min // $fetched | floor' <<<"$UNREAD")" \
+            || die 2 "cannot work out the feed position"
+    fi
+    printf '%s\n' "$position" >"$CURSOR_FILE.tmp" && mv "$CURSOR_FILE.tmp" "$CURSOR_FILE" || die 2 "cannot write $CURSOR_FILE"
+}
+
+render_inbox() {
+    local rows=24 cols=80 size frame
+    size="$(stty size </dev/tty 2>/dev/null)" || size=""
+    [[ "$size" =~ ^([0-9]+)\ ([0-9]+)$ ]] && ((BASH_REMATCH[1] > 3 && BASH_REMATCH[2] > 10)) \
+        && rows="${BASH_REMATCH[1]}" cols="${BASH_REMATCH[2]}"
+    # shellcheck disable=SC2016
+    frame="$(jq -r --argjson now "$(server_now)" --argjson rows "$rows" --argjson cols "$cols" \
+        --arg head "$HEAD" --argjson cleared "$CLEARED" --arg note "$NOTE" \
+        --argjson color "$COLOR" --argjson max "$MAX_MESSAGE" "$JQ_CLEAN$JQ_LINE$JQ_AGO"'
+        def rows_used: gsub("\u001b\\[[0-9;]*m"; "") | length | if . == 0 then 1 else (. + $cols - 1) / $cols | floor end;
+        def fit: if length > $cols then .[:$cols - 1] + "…" else . end;
+        length as $total
+        | ($rows - 2 - (if $note == "" then 0 else 1 end)) as $budget
+        | (reduce .[] as $alert ({used: 0, lines: [], shown: 0, full: false};
+            if .full then . else
+                ($alert | [("[[\(.received_at | ago)]]" | paint("2")), line]) as $pair
+                | ($pair | map(rows_used) | add) as $need
+                | if .shown > 0 and .used + $need > $budget then .full = true
+                  else .used += $need | .lines += $pair | .shown += 1 end
+            end)) as $page
+        | ($total - $page.shown) as $hidden
+        | $page.shown,
+          ("\($total) unread · cleared \($cleared | ago) · \($head)" | clean | fit | paint("1")),
+          (if $total == 0 then "✓ all caught up" | paint("32") else empty end),
+          $page.lines[],
+          (if $hidden > 0 then "+ \($hidden) more unread · any key: mark this page read" | paint("2")
+           elif $total > 0 then "any key: mark read" | paint("2") else empty end),
+          (if $note != "" then "! \($note)" | clean | fit | paint("33") else empty end)
+        ' <<<"$UNREAD")" || die 1 "could not draw the screen"
+    SHOWN="${frame%%$'\n'*}"
+    frame="${frame#*$'\n'}"
+    # Overwrite in place, clearing each line's old tail, so the pane doesn't flicker.
+    printf '\e[H%s\e[K\e[J' "${frame//$'\n'/$'\e[K\n'}" || die 1 "could not write output"
+}
+
+mark_read() {
+    UNREAD="$(jq -c --argjson n "$SHOWN" '.[$n:]' <<<"$UNREAD")" || die 1 "could not update the inbox"
+    CLEARED="$(server_now)"
+    save_position
+}
+
+# wait_key <seconds>: redraw, then wait. Each key marks the page on screen read.
+# Redrawn at least every 5 seconds, which also picks up a resized terminal.
+wait_key() {
+    local deadline left rc key
+    deadline=$(($(server_now) + $1))
+    while true; do
+        render_inbox
+        left=$((deadline - $(server_now)))
+        ((left > 0)) || return 0
+        rc=0 key=""
+        IFS= read -rsn1 -t "$((left < 5 ? left : 5))" key </dev/tty || rc=$?
+        if ((rc == 0)); then
+            while [[ "$key" != $'\003' ]] && IFS= read -rsn1 -t 0.05 key </dev/tty; do :; done   # the rest of an arrow key etc.
+            [[ "$key" == $'\003' ]] && exit 0                         # Ctrl+C
+            mark_read
+        elif ((rc <= 128)); then
+            exit 0                                                     # the terminal went away
+        fi
+    done
 }
 
 # fetch_page <since>
@@ -403,12 +522,17 @@ fetch_page() {
 # After a failed request: wait and return if it's worth retrying, otherwise exit.
 retry_or_die() {
     { ((ONCE)) || [[ "$1" != 1 ]]; } && die 1 "$ERROR"
-    log "warning: $ERROR; retrying in ${POLL}s"
-    sleep "$POLL" 9>&-
+    if ((INBOX)); then
+        NOTE="$ERROR; retrying"
+        wait_key "$POLL"
+    else
+        log "warning: $ERROR; retrying in ${POLL}s"
+        sleep "$POLL" 9>&-
+    fi
 }
 
 run_feed() {
-    local rc now cursor="" cursor_file="" id has_more
+    local rc now local_now cursor="" id has_more
     POLL=5 LIMIT=500 COLOR=0        # POLL and LIMIT until the server's status gives its own
     [[ -t 1 && -z "${NO_COLOR:-}" ]] && COLOR=1
     require_config
@@ -444,20 +568,40 @@ run_feed() {
         # One cursor per server, account and filter set: a one-off --levels
         # must not move the normal view past alerts it hasn't shown.
         id="$(printf '%s\n' "$URL" "$(from_status .account.username)" "$CLIENTS" "$LEVELS" "$CATEGORIES" "$SOURCE" | sha256sum)"
-        cursor_file="$STATE_DIR/${id:0:16}.cursor"
+        CURSOR_FILE="$STATE_DIR/${id:0:16}.cursor"
         # Children close fd 9, so the lock ends with this process.
-        exec 9>"${cursor_file%.cursor}.lock" || die 2 "cannot write to $STATE_DIR"
+        exec 9>"${CURSOR_FILE%.cursor}.lock" || die 2 "cannot write to $STATE_DIR"
         flock -n 9 || die 2 "this view is already running in $PWD; use another directory, or --since for a separate look"
-        if [[ -e "$cursor_file" ]]; then
-            cursor="$(<"$cursor_file")"
-            [[ "$cursor" =~ ^[0-9]{1,12}$ ]] || die 2 "$cursor_file is corrupt; delete it to start from the last hour"
+        if [[ -e "$CURSOR_FILE" ]]; then
+            cursor="$(<"$CURSOR_FILE")"
+            [[ "$cursor" =~ ^[0-9]{1,12}$ ]] || die 2 "$CURSOR_FILE is corrupt; delete it to start from the last hour"
             cursor=$((10#$cursor))
         else
             cursor=$((now - FIRST_RUN_SECONDS))
         fi
     fi
 
-    log "$(from_status "$JQ_CLEAN .account.username | clean") @ $URL | clients: ${CLIENTS:-all} | levels: ${LEVELS:-all}${CATEGORIES:+ | categories: $CATEGORIES}${SOURCE:+ | source: $SOURCE} | from $(date -d "@$cursor" '+%Y-%m-%d %H:%M:%S')"
+    local view
+    view="$(from_status "$JQ_CLEAN .account.username | clean") @ $URL | clients: ${CLIENTS:-all} | levels: ${LEVELS:-all}${CATEGORIES:+ | categories: $CATEGORIES}${SOURCE:+ | source: $SOURCE}"
+
+    if [[ -t 0 && -t 1 ]] && ((!ONCE && !JSON && !STREAM)); then
+        INBOX=1
+        printf -v local_now '%(%s)T' -1
+        SKEW=$((now - local_now))
+        CLEARED="$now"
+        HEAD="alert-console · ${view// | / · }"
+        TTY_SAVED="$(stty -g </dev/tty 2>/dev/null)" || TTY_SAVED=""
+        # Ctrl+C arrives as a key instead of a signal (bash can fail to run a
+        # signal trap that lands inside a $(...), which would hang the console),
+        # and keys typed during a fetch are not echoed onto the screen.
+        stty -isig -echo </dev/tty 2>/dev/null
+        trap 'exit 0' TERM HUP
+        trap restore_terminal EXIT
+        SCREEN_ON=1
+        printf '\e[?1049h\e[?25l'
+    else
+        log "$view | from $(date -d "@$cursor" '+%Y-%m-%d %H:%M:%S')"
+    fi
 
     while true; do
         rc=0
@@ -466,23 +610,31 @@ run_feed() {
             retry_or_die "$rc"
             continue
         fi
+        NOTE=""
         # Save only after printing: a crash repeats alerts rather than losing them.
-        print_page || die 1 "could not write output"
+        if ((INBOX)); then
+            add_unread || die 1 "could not read the alerts"
+        else
+            print_page || die 1 "could not write output"
+        fi
         cursor="$(jq -r '.next_cursor | floor' <<<"$BODY")"
         has_more="$(jq -r .has_more <<<"$BODY")"
-        if [[ -n "$cursor_file" ]]; then
-            printf '%s\n' "$cursor" >"$cursor_file.tmp" && mv "$cursor_file.tmp" "$cursor_file" || die 2 "cannot write $cursor_file"
-        fi
+        FETCHED="$cursor"
+        save_position
         [[ "$has_more" == true ]] && continue
         ((ONCE)) && return 0
-        sleep "$POLL" 9>&-
+        if ((INBOX)); then
+            wait_key "$POLL"
+        else
+            sleep "$POLL" 9>&-
+        fi
     done
 }
 
 # ---------------------------------------------------------------------------
 # Command line
 # ---------------------------------------------------------------------------
-COMMAND="" ONCE=0 JSON=0 SINCE="" FEED_OPTIONS=0
+COMMAND="" ONCE=0 JSON=0 STREAM=0 INBOX=0 SINCE="" FEED_OPTIONS=0
 declare -A OPT=()
 
 while (($#)); do
@@ -493,6 +645,7 @@ while (($#)); do
             ;;
         --once) ONCE=1 FEED_OPTIONS=1 ;;
         --json) JSON=1 ;;
+        --stream) STREAM=1 FEED_OPTIONS=1 ;;
         --since|--clients|--levels|--categories|--source)
             [[ -n "${2:-}" && "${2//[[:space:],]/}" != "" ]] || die 2 "$1 needs a value"
             FEED_OPTIONS=1

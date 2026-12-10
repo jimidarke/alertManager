@@ -1,6 +1,6 @@
 # Alert Manager
 
-![Version](https://img.shields.io/badge/version-3.8.2-blue.svg)
+![Version](https://img.shields.io/badge/version-3.9.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Python](https://img.shields.io/badge/python-3.8+-blue.svg)
 

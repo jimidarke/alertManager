@@ -4,8 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # Alert Manager - Technical Reference
 
-**Version:** 3.8.2
-**Last Updated:** 2026-12-08
+**Version:** 3.9.0
+**Last Updated:** 2026-12-09
 
 ## Project Purpose
 
@@ -85,7 +85,7 @@ Pathways are loaded by `pathways/pathway_manager.py` (`PathwayManager`) and inst
 - **Auth**: session cookie (browser, 12h sliding, `HttpOnly`/`Secure`/`SameSite=Lax`, Flask-WTF CSRF-protected) for `dashboard`/`admin`/browser use of `logs`; HTTP Basic Auth or Bearer Token (argon2id password hash / SHA-256-hashed token, against the Postgres identity store) for `api` and script/device use of `logs`. See "User Access Control" below and `docs/AUTH.md` for the full model.
 
 ### Alert Feed (output, not a pathway)
-`src/gateway/api/feed.py` lets scripts and LLM agents pull stored alerts as JSON. It runs inside `http-gateway` and only reads the `alerts` table. **`docs/ALERT_FEED.md` is the full feed spec** (`docs/CLIENTNODE.md` carries a short summary for `GET /docs`; update both); the skill's `references/alert-feed.md` is a symlink to it, and `skills/alert-manager/scripts/read-alerts.py` is the reference consumer for scripts/agents. `docs/alert-console.sh` is the interactive terminal viewer (bash/curl/jq; README and a symlink in `clients/alert-console/`). The real file must stay in `docs/`: only that directory is mounted into the gateway, which serves it publicly at `GET /docs/alert-console.sh`; its config and cursors live in `./.alert-console` of the directory it is run from, by design, so each directory is a separate view.
+`src/gateway/api/feed.py` lets scripts and LLM agents pull stored alerts as JSON. It runs inside `http-gateway` and only reads the `alerts` table. **`docs/ALERT_FEED.md` is the full feed spec** (`docs/CLIENTNODE.md` carries a short summary for `GET /docs`; update both); the skill's `references/alert-feed.md` is a symlink to it, and `skills/alert-manager/scripts/read-alerts.py` is the reference consumer for scripts/agents. `docs/alert-console.sh` is the interactive terminal viewer (bash/curl/jq; README and a symlink in `clients/alert-console/`). On a terminal it runs as a full-screen inbox: any key marks what's on screen read, and the saved cursor is the oldest *unread* alert. Elsewhere it prints a running log. In the inbox, Ctrl+C is read as a key (`stty -isig`), not trapped as a signal, because a bash trap that fires inside a `$(...)` can hang the script. The real file must stay in `docs/`: only that directory is mounted into the gateway, which serves it publicly at `GET /docs/alert-console.sh`; its config and cursors live in `./.alert-console` of the directory it is run from, by design, so each directory is a separate view.
 - The cursor is a UTC epoch second over `alerts.created_at` (database time), never the sender's `timestamp`. It is lossless only because pages stop 5s before database now and never split a second; keep both rules.
 - Client scoping for the feed and the dashboard lives in `src/gateway/alert_query.py`.
 

@@ -1,13 +1,17 @@
 """Tests for docs/alert-console.sh, run as a subprocess against a stub gateway."""
 
 import base64
+import fcntl
 import json
 import os
 import pty
+import re
 import select
 import shutil
 import stat
+import struct
 import subprocess
+import termios
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -113,10 +117,15 @@ def cursors(directory):
     return sorted(p.read_text().strip() for p in (directory / ".alert-console").glob("*.cursor"))
 
 
-def run_tty(cwd, answers, *args, until=None, **env):
-    """Run on a pseudo-terminal, answering each (prompt, reply) in turn. Returns (exit code, screen)."""
+def run_tty(cwd, answers, *args, until=None, size=None, stop=b"\x03", **env):
+    """Run on a pseudo-terminal, answering each (prompt, reply) in turn. Returns (exit code, screen).
+
+    In the inbox a reply is a keystroke: "" sends Enter. `size` is (rows, columns). Once `until`
+    shows, `stop` is typed, or with stop=None the script is sent SIGTERM."""
     pid, fd = pty.fork()
     if pid == 0:
+        if size:
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", *size, 0, 0))
         os.chdir(cwd)
         os.execvpe("bash", ["bash", str(SCRIPT), *args], environment(**env))
     screen, seen, answers, deadline = "", 0, list(answers), time.time() + 20
@@ -135,7 +144,7 @@ def run_tty(cwd, answers, *args, until=None, **env):
                 seen = len(screen)
                 os.write(fd, (answers.pop(0)[1] + "\n").encode())
             elif until and not answers and until in screen[seen:]:
-                os.write(fd, b"\x03")
+                os.write(fd, stop) if stop else os.kill(pid, 15)
                 until = None
         else:
             os.kill(pid, 9)
@@ -389,7 +398,7 @@ def test_first_run_sets_up_then_tails_in_colour(server, tmp_path):
     )
     assert code == 0, screen
     assert "amt_secret" not in screen and "\x1b[33mWARNING" in screen
-    assert "\x1b[94macme-co/db-01\x1b[0m: title-1" in screen
+    assert "\x1b[2m[[" in screen and "\x1b[94macme-co/db-01\x1b[0m: title-1" in screen
     state = tmp_path / ".alert-console"
     assert str(state / "config.json") in screen
     config = json.loads((state / "config.json").read_text())
@@ -434,3 +443,57 @@ def test_rejected_login_is_tried_once_and_not_saved(server, tmp_path):
     assert code == 1 and "401" in screen
     assert len(server.requests) == 1
     assert not (tmp_path / ".alert-console").exists()
+
+
+# --- inbox ------------------------------------------------------------------
+
+def frames(screen):
+    """Each inbox frame drawn, as its lines without escape codes."""
+    text = screen.replace("\r", "")
+    return [re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", frame).split("\n") for frame in text.split("\x1b[H")[1:]]
+
+
+def test_inbox_tags_each_alert_with_its_age(server, view):
+    ages = [2 * 86400, 9000, 600, 30]
+    server.pages = [page([alert(i + 1, received_at=NOW - age) for i, age in enumerate(ages)], NOW - 5)]
+    code, screen = run_tty(view, [], until="[[just now]]", NO_COLOR="1")
+    assert code == 0, screen
+    lines = frames(screen)[-1]
+    assert "4 unread" in lines[0] and "reader @" in lines[0]
+    assert lines[1:9:2] == ["[[2 days ago]]", "[[2.5 hours ago]]", "[[10 minutes ago]]", "[[just now]]"]
+    assert [line.split(": ")[-1] for line in lines[2:9:2]] == [f"title-{i} - msg" for i in range(1, 5)]  # no blank lines
+    assert lines[9] == "any key: mark read"
+    assert screen.startswith("\x1b[?1049h") and screen.rstrip().endswith("\x1b[?1049l")  # the normal screen is back
+
+
+def test_inbox_key_marks_read(server, view):
+    server.pages = [page([alert(1, received_at=NOW - 90)], NOW - 5)]
+    code, screen = run_tty(view, [("mark read", "")], until="all caught up", NO_COLOR="1")
+    assert code == 0, screen
+    assert "0 unread" in frames(screen)[-1][0] and "title-1" not in frames(screen)[-1][-1]
+    assert cursors(view) == [str(NOW - 5)]
+
+
+def test_inbox_pages_through_what_does_not_fit(server, view):
+    server.pages = [page([alert(i, received_at=NOW - 600 + i) for i in range(1, 7)], NOW - 5)]
+    code, screen = run_tty(view, [("+ 3 more unread", "")], until="any key: mark read", size=(8, 80), NO_COLOR="1")
+    assert code == 0, screen
+    first = next(f for f in frames(screen) if any("more unread" in line for line in f))
+    assert [line for line in first if "title-" in line][-1].endswith("title-3 - msg")
+    last = frames(screen)[-1]
+    assert "3 unread" in last[0]
+    assert [line.split(": ")[-1] for line in last if "title-" in line] == ["title-4 - msg", "title-5 - msg", "title-6 - msg"]
+    # Unread alerts are where the next run starts.
+    assert cursors(view) == [str(NOW - 596)]
+    server.requests.clear()
+    run_tty(view, [], until="caught up", NO_COLOR="1")
+    assert server.feed()[0]["since"] == str(NOW - 596)
+
+
+def test_stream_flag_keeps_the_log_on_a_terminal(server, view):
+    server.pages = [page([alert(1)], 2000)]
+    # SIGTERM, not Ctrl+C: in stream mode a Ctrl+C that lands inside a $(...) can hang bash.
+    code, screen = run_tty(view, [], "--stream", until="title-1", stop=None, NO_COLOR="1")
+    assert code == -15, screen
+    assert "\x1b[?1049h" not in screen and "[[" not in screen
+    assert "1970-01-01 00:16:41 WARNING acme-co/db-01: title-1 - msg" in screen

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-09
+
+### Added
+- `alert-console` 1.2.0 is an inbox when run in a terminal. The screen lists unread alerts, oldest
+  first, each under a `[[10 minutes ago]]` tag that is redrawn as time passes. Any key marks what's
+  on screen as read. A backlog too long for the screen is paged, so a key only clears alerts you've
+  seen. The saved position is the oldest unread alert, so anything unread when you quit comes back
+  on the next run. `--stream` keeps the old running log on a terminal. Pipes, `--once` and `--json`
+  are unchanged.
+
 ## [3.8.2] - 2026-12-08
 
 ### Changed
